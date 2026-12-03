@@ -102,6 +102,18 @@ export const EVENTS = [
   },
 ];
 
+/** Seconds to serve one customer at a stall of this level with this many cooks. */
+export function serveSeconds(level, cooks) {
+  return 4.5 / (1 + 0.3 * cooks) / (1 + 0.15 * (level - 1));
+}
+
+/** Fame milestones: purely cosmetic toasts when net worth crosses a line. No economy effect. */
+export const FAME = [
+  { worth: 3000, title: '🎉 Street Buzz!', text: 'Word is spreading — $3,000 net worth!' },
+  { worth: 7000, title: '🔥 Rising Star!', text: 'The street is buzzing — $7,000 net worth!' },
+  { worth: 12000, title: '👑 Almost a Legend!', text: '$12,000 net worth — the $15,000 goal is close!' },
+];
+
 export const PALETTE = {
   sky: '#1a1430',
   skyTop: '#241a4d',
@@ -120,6 +132,10 @@ export const PALETTE = {
   red: '#e2574c',
   blue: '#6ec6ff',
   lantern: '#ff5a4e',
+  skyline: '#14102a',
+  windowLit: '#ffd97a',
+  moon: '#f7e8b0',
+  glowWarm: 'rgba(255, 176, 58, 0.20)',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

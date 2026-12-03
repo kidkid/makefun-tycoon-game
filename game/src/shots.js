@@ -37,6 +37,7 @@ export function stageShot(name, world, ui) {
   ui.selectedPlot = -1;
   ui.showStaff = false;
   ui.showHelp = false;
+  ui.tutorial = false; // never overlay the tutorial on a staged screenshot
 
   if (name === 'street') {
     stageMidGame(world);

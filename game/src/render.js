@@ -6,7 +6,7 @@
 
 import {
   BUILDINGS, DAY_SECONDS, FIELD, FONT, MAX_DAY, PALETTE, WIN_NET_WORTH,
-  buildingById, capacityAt, incomeAt, sellValue, upgradeCost,
+  buildingById, capacityAt, incomeAt, sellValue, serveSeconds, upgradeCost,
 } from './config.js';
 import { STAFF } from './config.js';
 
@@ -88,7 +88,7 @@ function drawLantern(ctx, x, y, scale, sway) {
 }
 
 function drawStreet(ctx, state, t) {
-  // Night sky, stars, and a string of lanterns over the road.
+  // Night sky, stars, moon, and a distant skyline with lit windows.
   const sky = ctx.createLinearGradient(0, 0, 0, 460);
   sky.addColorStop(0, PALETTE.skyTop);
   sky.addColorStop(1, PALETTE.sky);
@@ -102,21 +102,71 @@ function drawStreet(ctx, state, t) {
     ctx.fillRect(sx, sy, 2, 2);
   }
   ctx.globalAlpha = 1;
+  // Moon, top right, with a soft halo.
+  const moonGlow = ctx.createRadialGradient(1170, 100, 6, 1170, 100, 58);
+  moonGlow.addColorStop(0, 'rgba(247, 232, 176, 0.55)');
+  moonGlow.addColorStop(1, 'rgba(247, 232, 176, 0)');
+  ctx.fillStyle = moonGlow;
+  ctx.fillRect(1100, 30, 140, 140);
+  ctx.fillStyle = PALETTE.moon;
+  ctx.beginPath();
+  ctx.arc(1170, 100, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(214, 196, 138, 0.7)';
+  ctx.beginPath();
+  ctx.arc(1162, 94, 5, 0, Math.PI * 2);
+  ctx.arc(1178, 108, 4, 0, Math.PI * 2);
+  ctx.arc(1172, 88, 3, 0, Math.PI * 2);
+  ctx.fill();
+  // Skyline silhouette: dark rooftops with warm lit windows, behind the lanterns.
+  ctx.fillStyle = PALETTE.skyline;
+  const skyline = [
+    [0, 108, 90, 32], [90, 96, 70, 44], [160, 112, 110, 28], [270, 100, 80, 40],
+    [350, 116, 120, 24], [470, 104, 70, 36], [540, 118, 100, 22], [640, 100, 90, 40],
+    [730, 114, 110, 26], [840, 102, 80, 38], [920, 116, 120, 24], [1040, 106, 90, 34],
+    [1130, 118, 150, 22],
+  ];
+  for (const [bx, by, bw, bh] of skyline) ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = PALETTE.windowLit;
+  for (let i = 0; i < 46; i += 1) {
+    const wx = (i * 173 + 41) % 1240 + 8;
+    const wy = 106 + ((i * 37) % 3) * 9;
+    ctx.globalAlpha = 0.5 + ((i * 11) % 10) / 20;
+    ctx.fillRect(wx, wy, 4, 6);
+  }
+  ctx.globalAlpha = 1;
+  // A string of lanterns over the street, each with a warm glow.
   ctx.strokeStyle = '#5a4a72';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, 108);
-  ctx.quadraticCurveTo(W / 2, 138, W, 108);
+  ctx.moveTo(0, 84);
+  ctx.quadraticCurveTo(W / 2, 108, W, 84);
   ctx.stroke();
   for (let i = 0; i < 9; i += 1) {
     const lx = 60 + i * 145;
-    const ly = 108 + Math.sin((lx / W) * Math.PI) * 22;
-    drawLantern(ctx, lx, ly + 22, 0.9, t * 0.8 + i);
+    const ly = 84 + Math.sin((lx / W) * Math.PI) * 20;
+    const glow = ctx.createRadialGradient(lx, ly + 22, 4, lx, ly + 22, 46);
+    glow.addColorStop(0, PALETTE.glowWarm);
+    glow.addColorStop(1, 'rgba(255, 176, 58, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(lx - 46, ly - 24, 92, 92);
+    drawLantern(ctx, lx, ly + 22, 0.95, t * 0.8 + i);
   }
 
   // Ground, sidewalks and the road.
   ctx.fillStyle = PALETTE.ground;
   ctx.fillRect(0, 140, W, H - 140);
+  // Warm light pools on the ground under the lanterns.
+  for (let i = 0; i < 9; i += 1) {
+    const lx = 60 + i * 145;
+    const pool = ctx.createRadialGradient(lx, 158, 4, lx, 158, 70);
+    pool.addColorStop(0, 'rgba(255, 176, 58, 0.13)');
+    pool.addColorStop(1, 'rgba(255, 176, 58, 0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(lx, 158, 70, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = PALETTE.sidewalk;
   ctx.fillRect(0, 300, W, 26);
   ctx.fillRect(0, 444, W, 26);
@@ -143,25 +193,54 @@ function drawPlot(ctx, state, plot, index, t) {
     ctx.fillStyle = PALETTE.plotEmpty;
     roundRect(ctx, x, y, w, h, 10);
     ctx.fill();
-    ctx.strokeStyle = PALETTE.plotBorder;
-    ctx.lineWidth = 2;
+    // On the first night the empty plots pulse gently: build here.
+    if (state.day === 1) {
+      const pulse = 0.45 + 0.3 * Math.sin(t * 3 + index);
+      ctx.strokeStyle = `rgba(246, 196, 83, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 3;
+    } else {
+      ctx.strokeStyle = PALETTE.plotBorder;
+      ctx.lineWidth = 2;
+    }
     ctx.setLineDash([8, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = PALETTE.muted;
+    ctx.fillStyle = state.day === 1 ? PALETTE.gold : PALETTE.muted;
     ctx.font = `bold 15px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('EMPTY PLOT', x + w / 2, y + h / 2 - 8);
+    ctx.fillText(state.day === 1 ? '👆 BUILD HERE' : 'EMPTY PLOT', x + w / 2, y + h / 2 - 8);
+    ctx.fillStyle = PALETTE.muted;
     ctx.font = `13px ${FONT}`;
     ctx.fillText('click to build', x + w / 2, y + h / 2 + 14);
     return;
   }
   const def = buildingById(plot.building.type);
   const level = plot.building.level;
+  // Drop shadow under the stall.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  roundRect(ctx, x + 12, y + h - 36, w - 24, 12, 6);
+  ctx.fill();
   // Building body: a coloured block with a roof, distinct per type.
   ctx.fillStyle = def.color;
   roundRect(ctx, x + 8, y + 34, w - 16, h - 42, 8);
   ctx.fill();
+  // Striped awning under the roofline.
+  ctx.save();
+  roundRect(ctx, x + 8, y + 34, w - 16, 16, 8);
+  ctx.clip();
+  for (let s = 0; s < 8; s += 1) {
+    ctx.fillStyle = s % 2 === 0 ? 'rgba(245, 239, 224, 0.85)' : def.color;
+    ctx.fillRect(x + 8 + s * ((w - 16) / 8), y + 34, (w - 16) / 8 + 1, 16);
+  }
+  ctx.restore();
+  // Warm-lit windows on the body.
+  ctx.fillStyle = PALETTE.windowLit;
+  ctx.globalAlpha = 0.9;
+  roundRect(ctx, x + 22, y + 58, 34, 26, 4);
+  ctx.fill();
+  roundRect(ctx, x + w - 56, y + 58, 34, 26, 4);
+  ctx.fill();
+  ctx.globalAlpha = 1;
   ctx.fillStyle = def.roof;
   if (def.id === 'hotpot') {
     ctx.beginPath();
@@ -178,6 +257,8 @@ function drawPlot(ctx, state, plot, index, t) {
     ctx.closePath();
     ctx.fill();
   }
+  // A tiny lantern hangs from the roof corner.
+  drawLantern(ctx, x + w - 26, y + 30, 0.5, t * 0.9 + index);
   // Neon sign strip for the arcade, steam for the noodle cart and hotpot.
   if (def.id === 'arcade') {
     ctx.fillStyle = Math.floor(t * 2) % 2 === 0 ? '#ff5ad0' : '#39d0d8';
@@ -201,9 +282,10 @@ function drawPlot(ctx, state, plot, index, t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(def.emoji, x + w / 2, y + 96);
+  // One name line: English + Chinese, then the level stars.
   ctx.fillStyle = PALETTE.text;
   ctx.font = `bold 15px ${FONT}`;
-  ctx.fillText(def.name, x + w / 2, y + h - 32);
+  ctx.fillText(`${def.name} · ${def.cn}`, x + w / 2, y + h - 32);
   ctx.font = `12px ${FONT}`;
   ctx.fillStyle = PALETTE.gold;
   ctx.fillText(`Lv${level}  ${'★'.repeat(level)}${'☆'.repeat(3 - level)}`, x + w / 2, y + h - 14);
@@ -216,11 +298,17 @@ function drawPlot(ctx, state, plot, index, t) {
     ctx.fill();
   }
   if (plot.building.serveTimer > 0 && q > 0) {
+    // Serve progress bar just under the awning: the front customer is being served.
+    const total = serveSeconds(level, state.staff.cook);
+    const frac = Math.min(1, plot.building.serveTimer / total);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    roundRect(ctx, x + 20, y + 52, w - 40, 6, 3);
+    ctx.fill();
     ctx.fillStyle = PALETTE.gold;
-    ctx.font = 'bold 13px ' + FONT;
-    ctx.textAlign = 'right';
-    ctx.fillText('serving…', x + w - 12, y + h - 48);
-    ctx.textAlign = 'center';
+    if (frac > 0) {
+      roundRect(ctx, x + 20, y + 52, (w - 40) * frac, 6, 3);
+      ctx.fill();
+    }
   }
 }
 
@@ -233,10 +321,16 @@ function drawCustomer(ctx, customer, t) {
   ctx.beginPath();
   ctx.ellipse(x, customer.y + 14, 10, 4, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Body and head.
-  ctx.fillStyle = customer.color;
+  // Feet: two little steps that alternate with the walk bob.
+  const stepPhase = Math.sin(customer.bob);
+  ctx.fillStyle = '#241d38';
   ctx.beginPath();
-  ctx.arc(x, y, 9, 0, Math.PI * 2);
+  ctx.ellipse(x - 4, customer.y + 12 + Math.max(0, stepPhase) * 2, 3.5, 2.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 4, customer.y + 12 + Math.max(0, -stepPhase) * 2, 3.5, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Body: a little capsule coat, then the head.
+  ctx.fillStyle = customer.color;
+  roundRect(ctx, x - 8, y - 8, 16, 20, 8);
   ctx.fill();
   ctx.fillStyle = '#f2c89b';
   ctx.beginPath();
@@ -246,6 +340,16 @@ function drawCustomer(ctx, customer, t) {
   ctx.beginPath();
   ctx.arc(x, y - 16, 7, Math.PI, 0);
   ctx.fill();
+  // Patience ring over queueing customers: green when patient, red when about to leave.
+  if (customer.state === 'queue') {
+    const frac = Math.max(0, Math.min(1, customer.patience / 28));
+    const ringColor = frac > 0.5 ? '#7ed957' : frac > 0.25 ? '#f6c453' : '#e2574c';
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y - 13, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+    ctx.stroke();
+  }
   // Mood icon.
   if (customer.mood === 'happy') {
     ctx.font = '15px ' + FONT;
@@ -262,6 +366,21 @@ function drawCustomer(ctx, customer, t) {
     ctx.textAlign = 'center';
     ctx.fillText('💰', x, y - 26);
   }
+}
+
+function drawParticles(ctx, state) {
+  for (const p of state.particles) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+    ctx.fillStyle = '#ffd94d';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f6c453';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawFloats(ctx, state) {
@@ -317,6 +436,16 @@ function drawHud(ctx, state, ui) {
   ctx.font = '13px ' + FONT;
   ctx.fillStyle = PALETTE.muted;
   ctx.fillText(`goal $${WIN_NET_WORTH.toLocaleString('en-US')} by Day ${MAX_DAY}`, 500, 48);
+  // Goal progress bar: net worth vs the $15,000 win line.
+  ctx.fillStyle = '#3d3457';
+  roundRect(ctx, 500, 54, 170, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.gold;
+  const goalFrac = Math.min(1, netWorthOf(state) / WIN_NET_WORTH);
+  if (goalFrac > 0) {
+    roundRect(ctx, 500, 54, 170 * goalFrac, 6, 3);
+    ctx.fill();
+  }
 
   ctx.fillStyle = PALETTE.text;
   ctx.font = 'bold 18px ' + FONT;
@@ -568,6 +697,52 @@ function drawProfitModal(ctx, state, ui) {
   button(ctx, ui, 'continue', 520, 540, 240, 48, label, { color: '#2f6b3a', fontSize: 18 });
 }
 
+function drawToast(ctx, state) {
+  const toast = state.toast;
+  if (!toast) return;
+  ctx.globalAlpha = Math.max(0, Math.min(1, toast.life));
+  ctx.fillStyle = 'rgba(23,16,42,0.92)';
+  const bw = 620;
+  roundRect(ctx, (W - bw) / 2, 74, bw, 46, 10);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = 'bold 16px ' + FONT;
+  ctx.textAlign = 'center';
+  ctx.fillText(`${toast.title}  ${toast.text}`, W / 2, 103);
+  ctx.globalAlpha = 1;
+}
+
+function drawTutorial(ctx, ui) {
+  panel(ctx, 340, 150, 600, 400, '🏮 First night on the street!');
+  // Swallow clicks on the panel itself (the button below stays clickable).
+  ui.buttons.push({ id: 'tutorial-block', x: 340, y: 150, w: 600, h: 400 });
+  const steps = [
+    ['1', 'Click a glowing empty plot, then pick a stall to build.'],
+    ['2', 'Customers stroll in, queue up, and pay per visit —'],
+    ['   ', 'watch the gold coins and the +$ floats.'],
+    ['3', 'Click a stall to upgrade it, hire staff, mind the queue:'],
+    ['   ', 'angry customers walk away and hurt your reputation.'],
+    ['', ''],
+    ['🎯', 'Goal: net worth $15,000 by Day 30. The gold bar in the'],
+    ['   ', 'top bar tracks it — it fills as your street grows.'],
+  ];
+  ctx.fillStyle = PALETTE.text;
+  ctx.font = '16px ' + FONT;
+  ctx.textAlign = 'left';
+  let y = 224;
+  for (const [num, line] of steps) {
+    ctx.fillStyle = num === '🎯' ? PALETTE.gold : PALETTE.text;
+    if (num) ctx.fillText(num, 370, y);
+    ctx.fillStyle = PALETTE.text;
+    ctx.fillText(line, 404, y);
+    y += 28;
+  }
+  button(ctx, ui, 'tutorial-ok', 490, 470, 300, 50, '▶ Got it — start building', { color: '#2f6b3a', fontSize: 18 });
+}
+
 function drawTitle(ctx, ui, t) {
   ctx.fillStyle = PALETTE.skyTop;
   ctx.fillRect(0, 0, W, H);
@@ -601,6 +776,22 @@ function drawTitle(ctx, ui, t) {
   ctx.font = '14px ' + FONT;
   ctx.fillText('Keys: 1 normal · 2 fast · Space pause · Esc close panel', W / 2, 600);
   ctx.fillText('An original game — vanilla JS + Canvas, no libraries, no network.', W / 2, 626);
+  // A quiet street silhouette along the bottom edge.
+  ctx.fillStyle = PALETTE.skyline;
+  const base = [
+    [0, 648, 120, 72], [120, 668, 90, 52], [210, 640, 130, 80], [340, 664, 100, 56],
+    [440, 644, 110, 76], [550, 668, 130, 52], [680, 640, 100, 80], [780, 664, 120, 56],
+    [900, 646, 110, 74], [1010, 668, 130, 52], [1140, 642, 140, 78],
+  ];
+  for (const [bx, by, bw, bh] of base) ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = PALETTE.windowLit;
+  for (let i = 0; i < 30; i += 1) {
+    const wx = (i * 197 + 23) % 1240 + 6;
+    const wy = 652 + ((i * 29) % 3) * 10;
+    ctx.globalAlpha = 0.45 + ((i * 13) % 10) / 20;
+    ctx.fillRect(wx, wy, 4, 6);
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawEndScreen(ctx, state, ui) {
@@ -650,8 +841,10 @@ export function createRenderer(canvas) {
     }
     drawStreet(ctx, state, t);
     for (const customer of state.customers) drawCustomer(ctx, customer, t);
+    drawParticles(ctx, state);
     drawFloats(ctx, state);
     drawHud(ctx, state, ui);
+    drawToast(ctx, state);
     drawLog(ctx, state);
     // Clickable plots: register after the HUD so a plot never covers a button.
     for (let i = 0; i < state.plots.length; i += 1) {
@@ -662,6 +855,7 @@ export function createRenderer(canvas) {
     if (ui.selectedPlot >= 0) drawBuildingPanel(ctx, state, ui);
     if (ui.showStaff) drawStaffPanel(ctx, state, ui);
     if (ui.showHelp) drawHelpPanel(ctx, ui);
+    if (screen === SCREEN_PLAY && ui.tutorial && state.day === 1 && !state.over) drawTutorial(ctx, ui);
     if (screen === SCREEN_PROFIT) drawProfitModal(ctx, state, ui);
     if (screen === SCREEN_WIN || screen === SCREEN_LOSE) drawEndScreen(ctx, state, ui);
   }

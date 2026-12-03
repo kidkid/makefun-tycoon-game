@@ -5,9 +5,9 @@
 // in memory only.
 
 import {
-  BUILDINGS, DAY_SECONDS, EVENTS, FIELD, MAX_CUSTOMERS, MAX_DAY, START_MONEY,
+  BUILDINGS, DAY_SECONDS, EVENTS, FAME, FIELD, MAX_CUSTOMERS, MAX_DAY, START_MONEY,
   START_REPUTATION, WIN_NET_WORTH, buildingById, capacityAt, incomeAt,
-  sellValue, upgradeCost,
+  sellValue, serveSeconds, upgradeCost,
 } from './config.js';
 import { intBetween, pickWeighted } from './random.js';
 
@@ -55,6 +55,9 @@ export function createWorld(random) {
     event: null,
     log: [],
     floats: [],
+    particles: [],
+    toast: null, // { title, text, life } — a fame-milestone banner, cosmetic only.
+    fame: 0, // how many FAME milestones have been announced
     today: { income: 0, wages: 0, upkeep: 0, served: 0, lost: 0 },
     summary: null,
     over: null, // 'win' | 'lose' | null
@@ -70,6 +73,35 @@ export function createWorld(random) {
 
   function addFloat(x, y, text, color) {
     state.floats.push({ x, y, text, color, life: 1.4 });
+  }
+
+  /** A burst of gold coins when a customer pays — pure feedback, no economy.
+   *  Uses Math.random, never the seeded gameplay stream, so the simulation's
+   *  random sequence (and every verified win trajectory) stays identical. */
+  function addCoins(x, y) {
+    for (let i = 0; i < 7; i += 1) {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
+      const speed = 70 + Math.random() * 90;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.55 + Math.random() * 0.3,
+        maxLife: 0.85,
+        size: 2.5 + Math.random() * 2.5,
+      });
+    }
+  }
+
+  /** Announce the next fame milestone when net worth crosses it. Cosmetic only. */
+  function checkFame() {
+    if (state.fame >= FAME.length) return;
+    if (netWorth() >= FAME[state.fame].worth) {
+      const milestone = FAME[state.fame];
+      state.fame += 1;
+      state.toast = { title: milestone.title, text: milestone.text, life: 4 };
+      logLine(`${milestone.title} ${milestone.text}`);
+    }
   }
 
   function totalAppeal() {
@@ -108,6 +140,9 @@ export function createWorld(random) {
     state.event = null;
     state.log = [];
     state.floats = [];
+    state.particles = [];
+    state.toast = null;
+    state.fame = 0;
     state.today = { income: 0, wages: 0, upkeep: 0, served: 0, lost: 0 };
     state.summary = null;
     state.over = null;
@@ -249,7 +284,7 @@ export function createWorld(random) {
 
   function serveTimeFor(plot) {
     const def = buildingById(plot.building.type);
-    return 4.5 / (1 + 0.3 * state.staff.cook) / (1 + 0.15 * (plot.building.level - 1));
+    return serveSeconds(plot.building.level, state.staff.cook);
   }
 
   function payCustomer(plot, customer) {
@@ -263,6 +298,8 @@ export function createWorld(random) {
     const repGain = 0.15 * (1 + (state.staff.cleaner > 0 ? 0.5 : 0));
     state.reputation = Math.min(100, state.reputation + repGain);
     addFloat(plot.serveX, plot.serveY - 30, `+$${amount}`, '#7ed957');
+    addCoins(plot.serveX, plot.serveY - 12);
+    checkFame();
     customer.state = 'leave';
     customer.mood = 'happy';
     customer.targetX = customer.x < FIELD.width / 2 ? -30 : FIELD.width + 30;
@@ -396,6 +433,18 @@ export function createWorld(random) {
     }
     state.floats = state.floats.filter((f) => f.life > 0);
 
+    for (const p of state.particles) {
+      p.life -= dt;
+      p.vy += 260 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    state.particles = state.particles.filter((p) => p.life > 0);
+    if (state.toast) {
+      state.toast.life -= dt;
+      if (state.toast.life <= 0) state.toast = null;
+    }
+
     if (state.dayTime >= DAY_SECONDS) {
       events |= endDay();
       if (state.money < 0 && netWorth() < 0) {
@@ -439,6 +488,7 @@ export function createWorld(random) {
     totalUpkeep,
     totalWages,
     trafficMultiplier,
+    serveTimeFor,
     step,
     logLine,
   };

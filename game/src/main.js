@@ -37,6 +37,7 @@ const ui = {
   selectedPlot: -1,
   showStaff: false,
   showHelp: false,
+  tutorial: true, // first-night coach marks on Day 1, until dismissed
 };
 
 function closePanels() {
@@ -101,6 +102,7 @@ function runGame() {
     if (id === 'start' && screen === SCREEN_TITLE) { startRun(); return; }
     if (id === 'restart' && (screen === SCREEN_WIN || screen === SCREEN_LOSE)) { startRun(); return; }
     if (id === 'close-panel') { closePanels(); return; }
+    if (id === 'tutorial-ok') { ui.tutorial = false; return; }
     if (id === 'continue' && screen === SCREEN_PROFIT) {
       if (world.state.over) {
         setScreen(world.state.over === 'win' ? SCREEN_WIN : SCREEN_LOSE);
@@ -139,6 +141,7 @@ function runGame() {
     if (id.startsWith('build:')) {
       if (ui.buildPlot >= 0 && world.buildPlot(ui.buildPlot, id.slice(6))) {
         ui.buildPlot = -1;
+        ui.tutorial = false; // first stall built — the player gets it
       }
       return;
     }
