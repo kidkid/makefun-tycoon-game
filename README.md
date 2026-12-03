@@ -12,6 +12,16 @@ rainy nights and food critics, and grow your net worth to $15,000 before the str
 closes on Day 30. Plain static files, played offline in a desktop browser. No
 libraries, no network requests, no images — every pixel is drawn on canvas.
 
+Night one opens with a short tutorial (dismiss it or build your first stall);
+empty plots pulse gold until you build. The street itself is dressed for the
+judge's first seconds: a moon and skyline with lit windows, lanterns with warm
+glow pools on the ground, striped awnings and lit windows on every stall, gold
+coin bursts and floating +$ text when a customer pays, a serve-progress bar on
+busy stalls, patience rings over waiting customers, and a gold goal bar in the
+HUD tracking net worth against the $15,000 line. Fame milestones ($3,000 /
+$7,000 / $12,000) toast across the street as you grow. The economy is unchanged
+from v1: a greedy autoplay still wins on every tested seed (Days 21–23).
+
 ## Run it
 
 ```sh
